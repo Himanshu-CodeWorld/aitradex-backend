@@ -178,10 +178,10 @@ function conversationDto(chat) {
 function getInstrumentKey(item) {
   return String(
     item?.instrumentKey ||
-      item?.instrument_key ||
-      item?.instrument_token ||
-      item?.instrumentToken ||
-      ""
+    item?.instrument_key ||
+    item?.instrument_token ||
+    item?.instrumentToken ||
+    ""
   ).trim();
 }
 
@@ -197,10 +197,10 @@ function isNseEquity(item) {
 
   const type = String(
     item?.instrument_type ||
-      item?.instrumentType ||
-      item?.instrument_type_name ||
-      item?.type ||
-      ""
+    item?.instrumentType ||
+    item?.instrument_type_name ||
+    item?.type ||
+    ""
   ).toUpperCase();
 
   return (
@@ -237,10 +237,10 @@ function normalizeQuoteRows(result, instruments) {
 
     const key = String(
       quote.instrument_key ||
-        quote.instrument_token ||
-        quote.instrumentKey ||
-        responseKey ||
-        ""
+      quote.instrument_token ||
+      quote.instrumentKey ||
+      responseKey ||
+      ""
     ).trim();
 
     const instrument =
@@ -258,15 +258,15 @@ function normalizeQuoteRows(result, instruments) {
 
     const symbol = String(
       quote.symbol ||
-        instrument?.symbol ||
-        instrument?.trading_symbol ||
-        ""
+      instrument?.symbol ||
+      instrument?.trading_symbol ||
+      ""
     ).trim();
 
     const name = String(
       instrument?.name ||
-        instrument?.short_name ||
-        symbol
+      instrument?.short_name ||
+      symbol
     ).trim();
 
     const volume = Number(
@@ -279,8 +279,8 @@ function normalizeQuoteRows(result, instruments) {
 
     const previousClose = Number(
       quote.prev_close_price ??
-        quote.close_price ??
-        quote.ohlc?.close
+      quote.close_price ??
+      quote.ohlc?.close
     );
 
     if (
@@ -293,8 +293,8 @@ function normalizeQuoteRows(result, instruments) {
 
     const changePercent =
       Number.isFinite(lastPrice) &&
-      Number.isFinite(previousClose) &&
-      previousClose > 0
+        Number.isFinite(previousClose) &&
+        previousClose > 0
         ? ((lastPrice - previousClose) / previousClose) * 100
         : null;
 
@@ -532,12 +532,12 @@ async function getSingleStockContext(question) {
 
         const symbolPattern = symbol
           ? new RegExp(
-              `(^|[^a-z0-9])${symbol.replace(
-                /[.*+?^${}()|[\]\\]/g,
-                "\\$&"
-              )}([^a-z0-9]|$)`,
-              "i"
-            )
+            `(^|[^a-z0-9])${symbol.replace(
+              /[.*+?^${}()|[\]\\]/g,
+              "\\$&"
+            )}([^a-z0-9]|$)`,
+            "i"
+          )
           : null;
 
         return (
@@ -857,9 +857,9 @@ async function chatWithAi(req, res) {
     const message =
       typeof req.body?.message === "string"
         ? req.body.message.trim().slice(
-            0,
-            MAX_MESSAGE_LENGTH
-          )
+          0,
+          MAX_MESSAGE_LENGTH
+        )
         : "";
 
     const chatId = req.body?.chatId
@@ -909,21 +909,21 @@ async function chatWithAi(req, res) {
       getMarketNewsContext(message),
       asksForCoinBalance(message)
         ? coinService.getBalance(firebaseUid).catch((error) => {
-            console.warn('[AiTradeX AI] Coin balance lookup failed:', error.message);
-            return null;
-          })
+          console.warn('[AiTradeX AI] Coin balance lookup failed:', error.message);
+          return null;
+        })
         : Promise.resolve(null),
     ]);
 
     const marketData = rankingData || stockData || null;
     const accountContext = asksForCoinBalance(message)
       ? (coinData ? {
-          type: 'authenticated_coin_wallet',
-          balance: Number(coinData.balance) || 0,
-          amountInr: Number(coinData.amountInr) || 0,
-          coinValueInr: Number(coinService.COIN_RUPEE_VALUE) || 1,
-          stockUnlockCost: Number(coinService.STOCK_UNLOCK_COST) || 100,
-        } : { type: 'authenticated_coin_wallet', available: false })
+        type: 'authenticated_coin_wallet',
+        balance: Number(coinData.balance) || 0,
+        amountInr: Number(coinData.amountInr) || 0,
+        coinValueInr: Number(coinService.COIN_RUPEE_VALUE) || 1,
+        stockUnlockCost: Number(coinService.STOCK_UNLOCK_COST) || 100,
+      } : { type: 'authenticated_coin_wallet', available: false })
       : null;
 
     const suppliedContext = {
@@ -954,8 +954,8 @@ Use only supplied context for live values, news and personal account data. If on
 
     const reply = await generateGroqResponse({
       messages,
-      temperature: 0.25,
-      maxTokens: 1600,
+      temperature: 0.2,
+      maxTokens: 650,
     });
 
     if (
