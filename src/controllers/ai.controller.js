@@ -1087,6 +1087,324 @@ Use only supplied context for live values, news and personal account data. If on
     });
   }
 }
+// --------------------------------------------------
+// EXPORT AI REPORT AS PDF
+// --------------------------------------------------
+
+function cleanPdfText(value) {
+  return String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\u0000/g, "")
+    // PDFKit's built-in fonts use WinAnsi.
+    .replace(/₹/g, "Rs. ")
+    .replace(/[^\x09\x0A\x0D\x20-\xFF]/g, "");
+}
+
+function safeFileName(value) {
+  const name = String(value || "AiTradeX-Stock-Report")
+    .trim()
+    .replace(/[^a-z0-9_-]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+  return name || "AiTradeX-Stock-Report";
+}
+
+async function exportReportPdf(req, res) {
+  let doc;
+
+  try {
+    // Verify authenticated user
+    const firebaseUid = getFirebaseUid(req);
+
+    if (!req.userId || !firebaseUid) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    // Read report data from request
+    const title = cleanPdfText(
+      req.body?.title || "AiTradeX Stock Analysis Report"
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120);
+
+    const content = cleanPdfText(req.body?.content).trim();
+
+    if (!content) {
+      return res.status(400).json({
+        success: false,
+        message: "Report content is required.",
+      });
+    }
+
+    if (content.length > 30000) {
+      return res.status(413).json({
+        success: false,
+        message:
+          "Report is too long to export. Keep it under 30,000 characters.",
+      });
+    }
+
+    // Load PDFKit only when PDF export is requested
+    const PDFDocument = require("pdfkit");
+
+    const fileName = `${safeFileName(title)}.pdf`;
+
+    doc = new PDFDocument({
+      size: "A4",
+      margins: {
+        top: 64,
+        bottom: 58,
+        left: 54,
+        right: 54,
+      },
+      bufferPages: true,
+      info: {
+        Title: title,
+        Author: "AiTradeX AI",
+        Subject: "AI-generated stock market research report",
+        Creator: "AiTradeX",
+      },
+    });
+
+    // PDF response headers
+    res.status(200);
+
+    res.setHeader("Content-Type", "application/pdf");
+
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${fileName}"`
+    );
+
+    res.setHeader("Cache-Control", "private, no-store");
+
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    // Handle PDF generation errors
+    doc.on("error", (error) => {
+      console.error(
+        "[AiTradeX AI] PDF generation failed:",
+        error.message
+      );
+
+      if (!res.headersSent) {
+        res.status(500).json({
+          success: false,
+          message: "Unable to generate the PDF report.",
+        });
+      } else {
+        res.destroy(error);
+      }
+    });
+
+    // Stream PDF directly to response
+    doc.pipe(res);
+
+    // PDF theme
+    const green = "#18A879";
+    const muted = "#667085";
+    const dark = "#17212B";
+
+    // --------------------------------------------------
+    // HEADER
+    // --------------------------------------------------
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .fillColor(green)
+      .text("AITRADEX  |  AI MARKET RESEARCH", {
+        characterSpacing: 1.2,
+      });
+
+    doc.moveDown(1.1);
+
+    // --------------------------------------------------
+    // REPORT TITLE
+    // --------------------------------------------------
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(22)
+      .fillColor(dark)
+      .text(title, {
+        width: 487,
+      });
+
+    doc.moveDown(0.35);
+
+    // --------------------------------------------------
+    // GENERATED DATE
+    // --------------------------------------------------
+
+    const generatedAt = new Date().toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+    });
+
+    doc
+      .font("Helvetica")
+      .fontSize(9)
+      .fillColor(muted)
+      .text(`Generated: ${generatedAt} (IST)`);
+
+    doc.moveDown(0.8);
+
+    // Divider
+    doc
+      .strokeColor("#DCE5E1")
+      .lineWidth(1)
+      .moveTo(54, doc.y)
+      .lineTo(541, doc.y)
+      .stroke();
+
+    doc.moveDown(1);
+
+    // --------------------------------------------------
+    // REPORT CONTENT
+    // --------------------------------------------------
+
+    const lines = content.split("\n");
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+
+      if (!line) {
+        doc.moveDown(0.45);
+        continue;
+      }
+
+      const heading = line
+        .replace(/^#{1,6}\s*/, "")
+        .trim();
+
+      const isMarkdownHeading = /^#{1,6}\s+/.test(line);
+
+      const isBullet = /^([-*•]|\d+[.)])\s+/.test(line);
+
+      const cleanLine = line
+        .replace(/^#{1,6}\s*/, "")
+        .replace(/^[-*•]\s+/, "• ")
+        .replace(/\*\*(.*?)\*\*/g, "$1")
+        .replace(/\*(.*?)\*/g, "$1")
+        .replace(/`([^`]*)`/g, "$1");
+
+      // Markdown headings
+      if (isMarkdownHeading) {
+        doc.moveDown(0.45);
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(13)
+          .fillColor(green)
+          .text(heading, {
+            width: 487,
+            keepTogether: true,
+          });
+
+        doc.moveDown(0.25);
+      }
+
+      // Bullet points
+      else if (isBullet) {
+        doc
+          .font("Helvetica")
+          .fontSize(9.5)
+          .fillColor(dark)
+          .text(cleanLine, {
+            width: 472,
+            indent: 12,
+            hanging: 3,
+            lineGap: 3,
+          });
+      }
+
+      // Normal paragraphs
+      else {
+        doc
+          .font("Helvetica")
+          .fontSize(9.5)
+          .fillColor(dark)
+          .text(cleanLine, {
+            width: 487,
+            lineGap: 3,
+            paragraphGap: 3,
+          });
+      }
+    }
+
+    // --------------------------------------------------
+    // PAGE NUMBERS AND FOOTER
+    // --------------------------------------------------
+
+    const range = doc.bufferedPageRange();
+
+    for (
+      let i = range.start;
+      i < range.start + range.count;
+      i += 1
+    ) {
+      doc.switchToPage(i);
+
+      const footerY = doc.page.height - 38;
+
+      doc
+        .font("Helvetica")
+        .fontSize(8)
+        .fillColor(muted)
+        .text(
+          "AiTradeX AI | Informational research, not investment advice",
+          54,
+          footerY,
+          {
+            width: 360,
+            lineBreak: false,
+          }
+        );
+
+      doc.text(
+        `Page ${i + 1} of ${range.count}`,
+        420,
+        footerY,
+        {
+          width: 121,
+          align: "right",
+          lineBreak: false,
+        }
+      );
+    }
+
+    // Finish PDF
+    doc.end();
+  } catch (error) {
+    console.error(
+      "[AiTradeX AI] PDF export failed:",
+      error.message
+    );
+
+    if (doc && !res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: "Unable to generate the PDF report.",
+      });
+    }
+
+    if (!res.headersSent) {
+      const missingPdfKit = error.code === "MODULE_NOT_FOUND";
+
+      return res.status(missingPdfKit ? 503 : 500).json({
+        success: false,
+        message: missingPdfKit
+          ? "PDF export is not installed on the server. Add the pdfkit dependency and redeploy."
+          : "Unable to generate the PDF report.",
+      });
+    }
+  }
+}
 
 
 // --------------------------------------------------
@@ -1098,4 +1416,5 @@ module.exports = {
   listChats,
   getChat,
   deleteChat,
+  exportReportPdf,
 };
